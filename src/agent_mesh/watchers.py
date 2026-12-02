@@ -188,6 +188,8 @@ class LocalAppWatchers:
 
             time_meta = msg_data.get("time") or {}
             completed = bool(time_meta.get("completed"))
+            finish_reason = str(msg_data.get("finish") or msg_data.get("finishReason") or "").lower()
+            is_tool_loop = finish_reason in ("tool-calls", "tool_calls") or part_type == "tool"
             has_error = bool(msg_data.get("error"))
 
             if has_error and age_sec < 20:
@@ -202,7 +204,7 @@ class LocalAppWatchers:
             ):
                 tool_name = str(part_data.get("tool") or part_data.get("name") or "صلاحية")
                 status, message, progress = "needs_review", f"موافقة مطلوبة: {tool_name}", 85
-            elif (not completed and age_sec < 90) or (age_sec < 3.5 and part_type != "step-finish"):
+            elif (not completed and age_sec < 90) or (is_tool_loop and age_sec < 12.0) or (age_sec < 5.0 and part_type != "step-finish"):
                 if msg_type == "user":
                     status, message, progress = "thinking", f"تحليل طلبك ({project_name})...", 25
                 elif part_type == "reasoning":
@@ -214,8 +216,8 @@ class LocalAppWatchers:
                     status, message, progress = "working", f"يكتب الإجابة ({model_id or project_name})...", 80
                 else:
                     status, message, progress = "working", f"يعمل الآن ({model_id or project_name})...", 60
-            elif age_sec < 25:
-                status, message, progress = "done", f"اكتملت الإجابة ({project_name})", 100
+            elif completed and not is_tool_loop and age_sec < 30:
+                status, message, progress = "done", f"اكتملت المهمة ({project_name})", 100
             else:
                 status, message, progress = "sleeping", f"جاهز · {project_name}", None
 

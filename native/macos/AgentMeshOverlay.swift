@@ -22,6 +22,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     var buddyPanels: [String: FloatingPanel] = [:]
     var orderedIds: [String] = []
     var lastStatuses: [String: String] = [:]
+    var pendingDoneTimers: [String: Timer] = [:]
+    var lastDoneSoundAt: [String: Date] = [:]
     var syncTimer: Timer?
     var reminderTimer: Timer?
     var allVisible = true
@@ -122,16 +124,37 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
             let prev = lastStatuses[agent.id]
             lastStatuses[agent.id] = agent.status
 
+            // If agent resumed active work, cancel any pending sub-task completion chime
+            if activeStates.contains(agent.status) {
+                pendingDoneTimers[agent.id]?.invalidate()
+                pendingDoneTimers.removeValue(forKey: agent.id)
+            }
+
             if agent.status == "needs_review" {
                 anyNeedsReview = true
-                // Immediate gentle chime upon entering needs_review
+                pendingDoneTimers[agent.id]?.invalidate()
+                pendingDoneTimers.removeValue(forKey: agent.id)
                 if prev != "needs_review" {
                     playGentleSound(named: "Tink", volume: 0.65)
                 }
             } else if agent.status == "done" && prev != nil && activeStates.contains(prev!) {
-                // Crisp pleasant completion chime once when task finishes
-                playGentleSound(named: "Glass", volume: 0.75)
+                // Debounce 4.5s + 25s cooldown so sub-task steps never chime — only TRUE full completion!
+                pendingDoneTimers[agent.id]?.invalidate()
+                let agentId = agent.id
+                pendingDoneTimers[agentId] = Timer.scheduledTimer(withTimeInterval: 4.5, repeats: false) { [weak self] _ in
+                    guard let self = self else { return }
+                    self.pendingDoneTimers.removeValue(forKey: agentId)
+                    guard self.lastStatuses[agentId] == "done" else { return }
+                    let now = Date()
+                    if let lastAt = self.lastDoneSoundAt[agentId], now.timeIntervalSince(lastAt) < 25.0 {
+                        return
+                    }
+                    self.lastDoneSoundAt[agentId] = now
+                    self.playGentleSound(named: "Glass", volume: 0.72)
+                }
             } else if agent.status == "failed" && prev != "failed" && prev != nil {
+                pendingDoneTimers[agent.id]?.invalidate()
+                pendingDoneTimers.removeValue(forKey: agent.id)
                 playGentleSound(named: "Basso", volume: 0.6)
             }
 

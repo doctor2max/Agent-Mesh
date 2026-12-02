@@ -5,7 +5,15 @@
 **المطور:** Mousa Owayna (Dr.MAX) — *I Know MAX*
 
 <p align="center">
-  <img src="assets/ScreenShoot.png" alt="واجهة Agent Mesh" width="100%" style="border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+  <img src="assets/ScreenShoot.png" alt="الكائنات الطافية لـ Agent Mesh فوق Microsoft Excel أثناء العمل" width="100%" style="border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+  <br>
+  <em>الكائنات الطافية المستقلة تعمل أعلى الشاشة أثناء انشغالك بتطبيق آخر (مثل Microsoft Excel)</em>
+</p>
+
+<p align="center">
+  <img src="assets/hud_preview.png" alt="لوحة التحكم الكاملة Agent Mesh v5.0 Cyber-Glass HUD" width="100%" style="border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+  <br>
+  <em>لوحة التحكم الكاملة Cyber-Glass HUD مع أشعة نقل البيانات اللحظية وسجل الأحداث</em>
 </p>
 
 ---
@@ -47,7 +55,17 @@ python3 scripts/install_global.py
 python3 app.py
 ```
 
-### 3. تشغيل الاختبارات الآلية
+### 3. تفعيل إشعارات تيليغرام الفورية (Telegram Push Notifications)
+بدون الحاجة لتثبيت أي مكتبات إضافية، أنشئ ملف `.env` في جذر المشروع (انظر [.env.example](.env.example)):
+```env
+TELEGRAM_BOT_TOKEN=your_bot_token_from_botfather
+TELEGRAM_CHAT_ID=your_numeric_chat_id
+```
+- **تنبيه تدخل فوري (`needs_review`):** يصلك إشعار تيليغرام فوري عند حاجة أي وكيل لموافقة أو اختيار.
+- **إشعار انتهاء المهمة الكلية (`done`):** يصلك إشعار واحد فقط بعد التأكد من الانتهاء الكلي (بدون إزعاج على المهام الفرعية).
+- *ملاحظة:* إن تركت `TELEGRAM_CHAT_ID` فارغاً وأرسلت أي رسالة لبوتك، يكتشف Agent Mesh رقم محادثتك تلقائياً!
+
+### 4. تشغيل الاختبارات الآلية
 ```bash
 python3 -m unittest discover -s tests -v
 ```
