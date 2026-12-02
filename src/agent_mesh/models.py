@@ -28,6 +28,8 @@ class Agent:
     progress: Optional[int] = None
     delegated_to: Optional[str] = None
     tasks_completed: int = 0
+    task_started_ts: Optional[float] = None
+    last_duration_sec: Optional[int] = None
     updated_at: str = field(default_factory=now_hms)
     updated_ts: float = field(default_factory=time.time)
 
@@ -49,6 +51,8 @@ class Agent:
             "progress": self.progress,
             "delegated_to": self.delegated_to,
             "tasks_completed": self.tasks_completed,
+            "task_started_ts": self.task_started_ts,
+            "last_duration_sec": self.last_duration_sec,
             "updated_at": self.updated_at,
             "updated_ts": self.updated_ts,
         }

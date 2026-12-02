@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlparse
 from .config import APP_VERSION, CONTENT_TYPES, HOST, PORT, WEB_DIR
 from .demo import initialize_default_agents, run_demo_scenario
 from .manager import AgentMeshManager, mesh as default_mesh
-from .telegram_bot import start_optional_telegram_bot
+from .telegram_bot import send_test_telegram, start_optional_telegram_bot
 from .watchers import LocalAppWatchers
 
 
@@ -236,6 +236,11 @@ def create_handler(manager: AgentMeshManager):
             if path == "/api/reset":
                 manager.reset_all()
                 self._send_json({"ok": True})
+                return
+
+            if path == "/api/telegram/test":
+                res = send_test_telegram(manager)
+                self._send_json(res, 200 if res.get("ok") else 400)
                 return
 
             self._send_json({"error": "Not found"}, 404)

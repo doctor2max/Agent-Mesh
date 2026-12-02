@@ -168,14 +168,25 @@ class AgentMeshManager:
                     platform="API",
                 )
             prev_status = agent.status
+            now = time.time()
+            active_set = ("working", "thinking", "delegating")
+            if normalized in active_set and prev_status not in active_set and agent.task_started_ts is None:
+                agent.task_started_ts = now
+            elif normalized == "done":
+                if prev_status != "done":
+                    agent.tasks_completed += 1
+                if agent.task_started_ts is not None:
+                    agent.last_duration_sec = max(1, int(now - agent.task_started_ts))
+                    agent.task_started_ts = None
+            elif normalized == "sleeping":
+                agent.task_started_ts = None
+
             agent.status = normalized
             agent.message = message or ""
             agent.progress = progress
             agent.delegated_to = delegated_to
-            if normalized == "done" and prev_status != "done":
-                agent.tasks_completed += 1
             agent.updated_at = now_hms()
-            agent.updated_ts = time.time()
+            agent.updated_ts = now
             data = agent.to_dict()
 
         self.broadcast("agent_update", data)
@@ -198,13 +209,17 @@ class AgentMeshManager:
             agent = self.agents.get(key)
             if not agent:
                 return None
+            now = time.time()
+            if agent.task_started_ts is not None:
+                agent.last_duration_sec = max(1, int(now - agent.task_started_ts))
+                agent.task_started_ts = None
             agent.status = "done"
             agent.message = "تمت المراجعة والاعتماد بنجاح"
             agent.progress = 100
             agent.delegated_to = None
             agent.tasks_completed += 1
             agent.updated_at = now_hms()
-            agent.updated_ts = time.time()
+            agent.updated_ts = now
             data = agent.to_dict()
         self.broadcast("agent_update", data)
         self.log(f"تمت مراجعة تنبيه الوكيل {agent.name}", "success", agent_id=agent.id)

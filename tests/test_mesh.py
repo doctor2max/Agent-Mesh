@@ -17,6 +17,7 @@ from agent_mesh.client import AgentMeshClient
 from agent_mesh.manager import AgentMeshManager
 from agent_mesh.mcp_server import handle_request
 from agent_mesh.server import create_server
+from agent_mesh.telegram_bot import TelegramNotifier, _format_duration
 import hook_bridge
 
 
@@ -137,6 +138,25 @@ class AgentMeshEndToEndTest(unittest.TestCase):
         self.assertEqual(out_stop, {"decision": "stop"})
         ag = next(a for a in self.client.state()["agents"] if a["id"] == "antigravity")
         self.assertEqual(ag["status"], "done")
+
+    def test_task_timer_and_telegram_formatter(self) -> None:
+        self.client.register_agent("timer_bot", "Timer Bot", "Project: Demo")
+        self.client.set_status("timer_bot", "working", "جاري البناء...")
+        snap_active = self.client.state()
+        bot_active = next(a for a in snap_active["agents"] if a["id"] == "timer_bot")
+        self.assertIsNotNone(bot_active["task_started_ts"])
+
+        notifier = TelegramNotifier(self.manager, "dummy_token", "12345")
+        report = notifier._format_status_report()
+        self.assertIn("Timer Bot", report)
+        self.assertIn("جاري البناء", report)
+
+        self.client.set_status("timer_bot", "done", "انتهى البناء")
+        snap_done = self.client.state()
+        bot_done = next(a for a in snap_done["agents"] if a["id"] == "timer_bot")
+        self.assertIsNone(bot_done["task_started_ts"])
+        self.assertGreaterEqual(bot_done["last_duration_sec"], 1)
+        self.assertEqual(_format_duration(75), "1د 15ث")
 
 
 if __name__ == "__main__":

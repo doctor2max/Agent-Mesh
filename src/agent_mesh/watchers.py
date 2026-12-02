@@ -24,6 +24,7 @@ OPENCODE_DB = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
 HERMES_DB = Path.home() / ".hermes" / "state.db"
 HERMES_HEARTBEAT = Path.home() / ".hermes" / "state" / "gateway.heartbeat"
 GEMINI_DESKTOP_LOGS = Path.home() / "Library" / "Caches" / "com.google.GeminiMacOS" / "Logs"
+CLAUDE_PROJECTS_DIR = Path.home() / ".claude" / "projects"
 
 
 def _is_process_running(pattern: str, exclude: Tuple[str, ...] = ()) -> bool:
@@ -373,6 +374,59 @@ class LocalAppWatchers:
             progress,
         )
 
+    # ---------- Claude Code CLI Watcher ----------
+    def _poll_claude_code(self) -> None:
+        running = _is_process_running(
+            "/claude($| )|claude-code",
+            exclude=("crashpad", "Claude.app", "Agent-Mesh"),
+        )
+        if not running:
+            self._remove_if_present("claude_code")
+            return
+
+        status, message, progress = "sleeping", "Claude Code جاهز", None
+        role_label = "Claude Code"
+        try:
+            if CLAUDE_PROJECTS_DIR.exists():
+                jsonl_files = sorted(
+                    CLAUDE_PROJECTS_DIR.glob("*/*.jsonl"),
+                    key=lambda p: p.stat().st_mtime,
+                    reverse=True,
+                )
+                if jsonl_files:
+                    latest = jsonl_files[0]
+                    age = max(0.0, time.time() - latest.stat().st_mtime)
+                    proj_slug = latest.parent.name.split("-")[-1] or "Project"
+                    role_label = f"Project: {proj_slug}"
+                    with latest.open("rb") as f:
+                        f.seek(0, os.SEEK_END)
+                        size = f.tell()
+                        f.seek(max(0, size - 4096))
+                        lines = f.read().decode("utf-8", errors="ignore").strip().splitlines()
+                    if lines:
+                        last_obj = json.loads(lines[-1])
+                        msg_type = str(last_obj.get("type") or "")
+                        if age < 6.0:
+                            if msg_type == "user":
+                                status, message, progress = "thinking", "تحليل الطلب...", 30
+                            else:
+                                status, message, progress = "working", "يعمل ويكتب الكود...", 65
+                        elif age < 22.0:
+                            status, message, progress = "done", "اكتملت المهمة بنجاح", 100
+        except Exception:
+            pass
+
+        self._emit_if_changed(
+            "claude_code",
+            "Claude Code",
+            role_label,
+            "Anthropic CLI",
+            "#f97316",
+            status,
+            message,
+            progress,
+        )
+
     def _loop(self) -> None:
         while not self._stop.is_set():
             self._poll_opencode()
@@ -380,4 +434,5 @@ class LocalAppWatchers:
             self._poll_antigravity()
             self._poll_gemini_cli()
             self._poll_gemini_desktop()
+            self._poll_claude_code()
             self._stop.wait(self.interval)

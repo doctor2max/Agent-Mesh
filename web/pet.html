@@ -35,48 +35,79 @@
       gap: 3px;
       padding: 4px;
       cursor: grab;
+      transition: opacity 0.35s ease, filter 0.35s ease;
     }
     .pet-stage:active { cursor: grabbing; }
 
-    /* Floating speech bubble on top (shown when active, alert, or hovered) */
+    /* Ambient auto-dim when sleeping so idle buddies never distract */
+    .pet-stage.is-idle {
+      opacity: 0.56;
+      filter: saturate(0.82);
+    }
+    .pet-stage.is-idle:hover {
+      opacity: 1;
+      filter: saturate(1);
+    }
+
+    /* Floating speech/detail bubble on top */
     .speech {
-      max-width: 130px;
+      max-width: 132px;
       padding: 3px 8px;
       border-radius: 10px;
-      background: rgba(8, 13, 28, 0.92);
+      background: rgba(8, 13, 28, 0.93);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border: 1px solid var(--accent);
       box-shadow: 0 5px 14px rgba(0, 0, 0, 0.45), 0 0 10px var(--glow);
       color: #f1f5f9;
       font-size: 9.5px;
-      line-height: 1.3;
+      line-height: 1.32;
       text-align: center;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       opacity: 0;
       transform: translateY(3px) scale(0.95);
-      transition: opacity 0.22s ease, transform 0.22s ease;
+      transition: opacity 0.2s ease, transform 0.2s ease;
       pointer-events: none;
+    }
+    .speech-role {
+      display: none;
+      font-family: var(--mono);
+      font-size: 8.5px;
+      color: #94a3b8;
+      margin-bottom: 1px;
+      direction: ltr;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .pet-stage.show-speech .speech,
     .pet-stage:hover .speech {
       opacity: 1;
       transform: translateY(0) scale(1);
     }
+    .pet-stage:hover .speech {
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .pet-stage:hover .speech-role {
+      display: block;
+    }
 
     /* Cute floating orb creature container */
     .buddy-wrap {
       position: relative;
-      width: 74px;
-      height: 74px;
+      width: 72px;
+      height: 72px;
       display: grid;
       place-items: center;
       transition: transform 0.2s ease;
     }
     .pet-stage:hover .buddy-wrap {
-      transform: scale(1.06);
+      transform: scale(1.07);
     }
 
     .buddy-aura {
@@ -85,7 +116,7 @@
       border-radius: 50%;
       background: radial-gradient(circle, var(--glow) 0%, transparent 72%);
       filter: blur(5px);
-      opacity: 0.7;
+      opacity: 0.72;
       animation: auraPulse 2.4s ease-in-out infinite;
     }
     @keyframes auraPulse {
@@ -96,8 +127,8 @@
     .buddy-svg {
       position: relative;
       z-index: 2;
-      width: 72px;
-      height: 72px;
+      width: 70px;
+      height: 70px;
       overflow: visible;
       filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
     }
@@ -111,7 +142,7 @@
 
     @keyframes floatSlow {
       0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-5px); }
+      50% { transform: translateY(-4px); }
     }
     @keyframes bounceWork {
       0%, 100% { transform: translateY(0px) scale(1, 1); }
@@ -124,14 +155,13 @@
     }
     @keyframes urgentHop {
       0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-8px); }
+      50% { transform: translateY(-7px); }
     }
     @keyframes sleepBreath {
       0%, 100% { transform: scale(1, 1); }
       50% { transform: scale(1.04, 0.95); }
     }
 
-    /* Blink animation for cute eyes */
     .eye-blink {
       transform-origin: center;
       animation: blink 4.4s infinite;
@@ -141,26 +171,26 @@
       95%, 97% { transform: scaleY(0.1); }
     }
 
-    /* Name + progress pill below buddy */
+    /* Name + live timer pill below buddy */
     .name-pill {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      max-width: 148px;
-      padding: 3px 10px;
+      gap: 4px;
+      max-width: 132px;
+      padding: 2.5px 9px;
       border-radius: 999px;
-      background: rgba(8, 13, 28, 0.88);
+      background: rgba(8, 13, 28, 0.9);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
       color: #fff;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
     }
     .status-dot {
-      width: 7px;
-      height: 7px;
+      width: 6.5px;
+      height: 6.5px;
       border-radius: 50%;
       background: var(--accent);
       box-shadow: 0 0 8px var(--accent);
@@ -171,24 +201,25 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .pct-text {
+    .meta-tag {
       font-family: var(--mono);
-      font-size: 9.5px;
+      font-size: 9px;
       color: var(--accent);
       flex-shrink: 0;
+      direction: ltr;
     }
 
     /* Quick approve button right on the floating buddy */
     .ack-mini {
       display: none;
-      margin-top: 2px;
-      padding: 3px 10px;
+      margin-top: 1px;
+      padding: 2.5px 10px;
       border-radius: 999px;
-      border: 1px solid rgba(245, 158, 11, 0.8);
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.92), rgba(234, 88, 12, 0.92));
+      border: 1px solid rgba(245, 158, 11, 0.85);
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.95), rgba(234, 88, 12, 0.95));
       color: #fff;
       font-family: var(--ui);
-      font-size: 10px;
+      font-size: 9.5px;
       font-weight: 700;
       cursor: pointer;
       box-shadow: 0 4px 14px rgba(245, 158, 11, 0.45);
@@ -198,8 +229,11 @@
   </style>
 </head>
 <body>
-  <div id="pet-stage" class="pet-stage" title="اسحب لتحريك الفقاعة">
-    <div id="speech" class="speech">جاهز...</div>
+  <div id="pet-stage" class="pet-stage is-idle" title="انقر مرتين لفتح البرنامج — اسحب للتحريك">
+    <div id="speech" class="speech">
+      <div id="speech-role" class="speech-role"></div>
+      <span id="speech-msg">جاهز...</span>
+    </div>
     <div class="buddy-wrap">
       <div class="buddy-aura"></div>
       <div id="buddy-svg-host"></div>
@@ -207,7 +241,7 @@
     <div class="name-pill">
       <span class="status-dot"></span>
       <span id="name-text" class="name-text">Agent</span>
-      <span id="pct-text" class="pct-text"></span>
+      <span id="meta-tag" class="meta-tag"></span>
     </div>
     <button id="ack-mini" class="ack-mini" type="button">✓ اعتماد</button>
   </div>
@@ -248,12 +282,23 @@
       let agent = {
         id: AGENT_ID,
         name: AGENT_ID,
+        role: "",
+        platform: "",
         status: "sleeping",
         color: "#38bdf8",
         gender: "core",
         message: "",
         progress: null,
+        task_started_ts: null,
+        last_duration_sec: null,
       };
+
+      function fmtClock(sec) {
+        sec = Math.max(0, Math.floor(sec));
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${m}:${s < 10 ? "0" : ""}${s}`;
+      }
 
       function cuteBuddySVG(a, meta) {
         const st = a.status || "sleeping";
@@ -261,7 +306,6 @@
         const sc = meta.c;
         const gid = "bg-" + a.id.replace(/[^a-zA-Z0-9]/g, "");
 
-        // Cute ears / antenna / bow depending on style
         let crown = "";
         if (a.gender === "female") {
           crown = `
@@ -275,7 +319,6 @@
               <animate attributeName="r" values="4;5.4;4" dur="1.6s" repeatCount="indefinite"/>
             </circle>`;
         } else {
-          // Cute star-antenna AI sprite
           crown = `
             <ellipse cx="50" cy="15" rx="16" ry="4.5" fill="none" stroke="${sc}" stroke-width="1.8" opacity="0.85"/>
             <circle cx="65" cy="15" r="3" fill="#fff">
@@ -283,7 +326,6 @@
             </circle>`;
         }
 
-        // Cute expressive face per status
         let face = "";
         if (st === "sleeping") {
           face = `
@@ -310,7 +352,6 @@
             </g>
             <circle cx="53" cy="61" r="2.6" fill="#0f172a"/>`;
         } else {
-          // Happy bright cute eyes (working / delegating / needs_review)
           face = `
             <g class="eye-blink">
               <circle cx="39" cy="51" r="5.5" fill="#0f172a"/>
@@ -323,7 +364,6 @@
             <path d="M44 60 Q50 66 56 60" stroke="#0f172a" stroke-width="2.3" stroke-linecap="round" fill="none"/>`;
         }
 
-        // Cute floating props per status
         let prop = "";
         if (st === "working") {
           prop = `
@@ -356,7 +396,10 @@
         } else if (st === "done") {
           prop = `
             <circle cx="82" cy="24" r="10" fill="#10b981" stroke="#fff" stroke-width="1.5"/>
-            <text x="82" y="28" font-size="12" font-weight="900" fill="#fff" text-anchor="middle">✓</text>`;
+            <text x="82" y="28" font-size="12" font-weight="900" fill="#fff" text-anchor="middle">✓</text>
+            <circle cx="18" cy="26" r="2.2" fill="#34d399">
+              <animate attributeName="opacity" values="0;1;0" dur="1.8s" repeatCount="indefinite"/>
+            </circle>`;
         } else if (st === "sleeping") {
           prop = `
             <text x="77" y="28" font-size="12" font-weight="800" fill="#a5b4fc">Z
@@ -378,21 +421,31 @@
               </radialGradient>
             </defs>
             ${crown}
-            <!-- Cute round squishy body -->
             <rect x="18" y="22" width="64" height="58" rx="30" fill="url(#${gid})" stroke="rgba(255,255,255,0.45)" stroke-width="1.8"/>
-            <!-- Gloss highlight -->
             <ellipse cx="38" cy="33" rx="11" ry="5.5" fill="#ffffff" opacity="0.42" transform="rotate(-18 38 33)"/>
-            <!-- Cute glass face visor -->
             <rect x="26" y="38" width="48" height="33" rx="16" fill="rgba(255,255,255,0.88)"/>
-            <!-- Rosy cheeks -->
             <ellipse cx="32" cy="58" rx="4.2" ry="2.4" fill="#fb7185" opacity="0.55"/>
             <ellipse cx="68" cy="58" rx="4.2" ry="2.4" fill="#fb7185" opacity="0.55"/>
-            <!-- Tiny cute paws -->
             <ellipse cx="22" cy="60" rx="5.5" ry="4" fill="${bodyColor}" stroke="rgba(255,255,255,0.35)" stroke-width="1.2"/>
             <ellipse cx="78" cy="60" rx="5.5" ry="4" fill="${bodyColor}" stroke="rgba(255,255,255,0.35)" stroke-width="1.2"/>
             ${face}
             ${prop}
           </svg>`;
+      }
+
+      function updateMetaTag() {
+        const el = document.getElementById("meta-tag");
+        const active = ["working", "thinking", "delegating"].includes(agent.status);
+        if (active && agent.task_started_ts) {
+          const elapsed = Date.now() / 1000 - Number(agent.task_started_ts);
+          el.textContent = fmtClock(elapsed);
+        } else if (agent.status === "done" && agent.last_duration_sec) {
+          el.textContent = `✓${agent.last_duration_sec}s`;
+        } else if (agent.progress != null && agent.status !== "sleeping") {
+          el.textContent = `${agent.progress}%`;
+        } else {
+          el.textContent = "";
+        }
       }
 
       function render() {
@@ -403,22 +456,30 @@
         const stage = document.getElementById("pet-stage");
         const activeOrAlert = ["working", "thinking", "delegating", "needs_review", "failed"].includes(agent.status);
         stage.classList.toggle("show-speech", activeOrAlert);
+        stage.classList.toggle("is-idle", agent.status === "sleeping");
 
-        document.getElementById("speech").textContent = agent.message || meta.l;
+        document.getElementById("speech-role").textContent = agent.role || "";
+        document.getElementById("speech-msg").textContent = agent.message || meta.l;
         document.getElementById("name-text").textContent = agent.name || AGENT_ID;
-        document.getElementById("pct-text").textContent =
-          agent.progress != null && agent.status !== "sleeping" ? `${agent.progress}%` : "";
         document.getElementById("buddy-svg-host").innerHTML = cuteBuddySVG(agent, meta);
+        updateMetaTag();
 
         const ackBtn = document.getElementById("ack-mini");
         ackBtn.classList.toggle("visible", agent.status === "needs_review" || agent.status === "failed");
       }
 
-      // Independent dragging of this buddy panel
+      setInterval(updateMetaTag, 1000);
+
       const stage = document.getElementById("pet-stage");
       stage.addEventListener("mousedown", (e) => {
         if (e.target.closest("#ack-mini")) return;
         postMac("startDrag");
+      });
+
+      // Double-click brings the agent's native macOS app to the foreground!
+      stage.addEventListener("dblclick", (e) => {
+        if (e.target.closest("#ack-mini")) return;
+        postMac("focusApp", { platform: agent.platform || "", name: agent.name || "" });
       });
 
       document.getElementById("ack-mini").addEventListener("click", async (e) => {
@@ -430,7 +491,6 @@
         });
       });
 
-      // Live SSE subscription filtered for this agent
       const es = new EventSource(`${API_BASE}/events`);
       es.addEventListener("snapshot", (e) => {
         const s = JSON.parse(e.data);

@@ -10,6 +10,8 @@ struct AgentSummary: Decodable {
     let id: String
     let name: String
     let status: String
+    let platform: String?
+    let message: String?
 }
 
 struct StateResponse: Decodable {
@@ -18,12 +20,19 @@ struct StateResponse: Decodable {
 
 class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     var statusItem: NSStatusItem!
+    var mainMenu: NSMenu!
     var muteMenuItem: NSMenuItem?
+    var activeOnlyMenuItem: NSMenuItem?
+    var agentMenuItems: [NSMenuItem] = []
+
     var buddyPanels: [String: FloatingPanel] = [:]
     var orderedIds: [String] = []
+    var latestAgents: [String: AgentSummary] = [:]
+    var customOrigins: [String: NSPoint] = [:]
     var lastStatuses: [String: String] = [:]
     var pendingDoneTimers: [String: Timer] = [:]
     var lastDoneSoundAt: [String: Date] = [:]
+
     var syncTimer: Timer?
     var reminderTimer: Timer?
     var allVisible = true
@@ -32,11 +41,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     var needsReviewActive = false
     var port: String = "5055"
 
-    // Compact size for sleek top-row horizontal strip
     let buddySize = NSSize(width: 138, height: 146)
     let horizontalGap: CGFloat = 8
     let topMargin: CGFloat = 6
     let sideMargin: CGFloat = 14
+
+    private let prefs = UserDefaults.standard
+    private let kSoundEnabled = "agentMesh.soundEnabled"
+    private let kActiveOnly = "agentMesh.activeOnly"
+    private let kCustomOrigins = "agentMesh.customOrigins"
 
     var baseURL: String { "http://127.0.0.1:\(port)" }
 
@@ -44,16 +57,38 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
         if let p = ProcessInfo.processInfo.environment["AGENT_MESH_PORT"], !p.isEmpty {
             port = p
         }
+        loadPreferences()
         setupMenuBar()
         syncAgents()
         syncTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
             self?.syncAgents()
         }
-        // Gentle repeating chime every 6.5s ONLY while an agent needs user approval/input
         reminderTimer = Timer.scheduledTimer(withTimeInterval: 6.5, repeats: true) { [weak self] _ in
             guard let self = self, self.needsReviewActive else { return }
             self.playGentleSound(named: "Tink", volume: 0.65)
         }
+    }
+
+    func loadPreferences() {
+        if prefs.object(forKey: kSoundEnabled) != nil {
+            soundEnabled = prefs.bool(forKey: kSoundEnabled)
+        }
+        if prefs.object(forKey: kActiveOnly) != nil {
+            activeOnly = prefs.bool(forKey: kActiveOnly)
+        }
+        if let saved = prefs.dictionary(forKey: kCustomOrigins) as? [String: [Double]] {
+            for (id, coords) in saved where coords.count == 2 {
+                customOrigins[id] = NSPoint(x: coords[0], y: coords[1])
+            }
+        }
+    }
+
+    func saveCustomOrigins() {
+        var dict: [String: [Double]] = [:]
+        for (id, pt) in customOrigins {
+            dict[id] = [Double(pt.x), Double(pt.y)]
+        }
+        prefs.set(dict, forKey: kCustomOrigins)
     }
 
     func playGentleSound(named name: String, volume: Float) {
@@ -74,20 +109,88 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
             button.title = "🫧"
             button.toolTip = "Agent Mesh v5.0 — Top-Bar Floating AI Buddies"
         }
-        let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "إظهار / إخفاء الفقاعات", action: #selector(toggleAllVisibility), keyEquivalent: "h"))
-        menu.addItem(NSMenuItem(title: "صفّ الفقاعات في الأعلى", action: #selector(arrangeBuddies), keyEquivalent: "a"))
-        menu.addItem(NSMenuItem(title: "تبديل: الكل / النشطين فقط", action: #selector(toggleActiveOnly), keyEquivalent: "f"))
-        let muteItem = NSMenuItem(title: "كتم الأصوات 🔇", action: #selector(toggleSound), keyEquivalent: "m")
+        mainMenu = NSMenu()
+        mainMenu.addItem(NSMenuItem.separator()) // Placeholder above static items for live agent rows
+
+        mainMenu.addItem(NSMenuItem(title: "إظهار / إخفاء الفقاعات", action: #selector(toggleAllVisibility), keyEquivalent: "h"))
+        mainMenu.addItem(NSMenuItem(title: "صفّ الفقاعات في الأعلى (إعادة الضبط)", action: #selector(resetAndArrangeBuddies), keyEquivalent: "a"))
+
+        let activeItem = NSMenuItem(
+            title: activeOnly ? "الوضع الحالي: النشطين فقط ✓" : "تبديل: النشطين فقط",
+            action: #selector(toggleActiveOnly),
+            keyEquivalent: "f"
+        )
+        activeOnlyMenuItem = activeItem
+        mainMenu.addItem(activeItem)
+
+        let muteItem = NSMenuItem(
+            title: soundEnabled ? "كتم الأصوات 🔇" : "تفعيل الأصوات 🔊",
+            action: #selector(toggleSound),
+            keyEquivalent: "m"
+        )
         muteMenuItem = muteItem
-        menu.addItem(muteItem)
-        menu.addItem(NSMenuItem(title: "تجربة الأصوات 🔔", action: #selector(testSounds), keyEquivalent: "t"))
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "تشغيل محاكاة حية ⚡", action: #selector(triggerDemo), keyEquivalent: "d"))
-        menu.addItem(NSMenuItem(title: "فتح اللوحة الكاملة في المتصفح", action: #selector(openDashboard), keyEquivalent: "o"))
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "إغلاق Agent Mesh", action: #selector(quitApp), keyEquivalent: "q"))
-        statusItem.menu = menu
+        mainMenu.addItem(muteItem)
+        mainMenu.addItem(NSMenuItem(title: "تجربة الأصوات 🔔", action: #selector(testSounds), keyEquivalent: "t"))
+        mainMenu.addItem(NSMenuItem(title: "اختبار إشعار تيليغرام 📲", action: #selector(testTelegram), keyEquivalent: "g"))
+        mainMenu.addItem(NSMenuItem.separator())
+        mainMenu.addItem(NSMenuItem(title: "تشغيل محاكاة حية ⚡", action: #selector(triggerDemo), keyEquivalent: "d"))
+        mainMenu.addItem(NSMenuItem(title: "فتح اللوحة الكاملة في المتصفح", action: #selector(openDashboard), keyEquivalent: "o"))
+        mainMenu.addItem(NSMenuItem.separator())
+        mainMenu.addItem(NSMenuItem(title: "إغلاق Agent Mesh", action: #selector(quitApp), keyEquivalent: "q"))
+        statusItem.menu = mainMenu
+        refreshAgentMenuSection([])
+    }
+
+    func statusIcon(_ status: String) -> String {
+        switch status {
+        case "working": return "⚡"
+        case "thinking": return "💭"
+        case "delegating": return "⇄"
+        case "needs_review": return "🔔"
+        case "done": return "✅"
+        case "failed": return "⚠️"
+        default: return "💤"
+        }
+    }
+
+    func refreshAgentMenuSection(_ agents: [AgentSummary]) {
+        for item in agentMenuItems {
+            mainMenu.removeItem(item)
+        }
+        agentMenuItems.removeAll()
+
+        if agents.isEmpty {
+            let empty = NSMenuItem(title: "لا توجد برامج مفتوحة حالياً", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            mainMenu.insertItem(empty, at: 0)
+            agentMenuItems.append(empty)
+            return
+        }
+
+        for (idx, a) in agents.enumerated() {
+            let icon = statusIcon(a.status)
+            let msg = (a.message?.isEmpty == false) ? " — \(a.message!)" : ""
+            let truncated = msg.count > 34 ? String(msg.prefix(34)) + "…" : msg
+            let item = NSMenuItem(
+                title: "\(icon) \(a.name)\(truncated)",
+                action: #selector(focusAgentFromMenu(_:)),
+                keyEquivalent: ""
+            )
+            item.representedObject = a.id
+            mainMenu.insertItem(item, at: idx)
+            agentMenuItems.append(item)
+        }
+    }
+
+    func updateMenuBarBadge(activeCount: Int, alertCount: Int) {
+        guard let button = statusItem.button else { return }
+        if alertCount > 0 {
+            button.title = "🫧🔔\(alertCount)"
+        } else if activeCount > 0 {
+            button.title = "🫧⚡\(activeCount)"
+        } else {
+            button.title = "🫧"
+        }
     }
 
     func syncAgents() {
@@ -105,40 +208,51 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
 
     func reconcilePanels(agents: [AgentSummary]) {
         let validIds = Set(agents.map { $0.id })
+        latestAgents = Dictionary(uniqueKeysWithValues: agents.map { ($0.id, $0) })
 
-        // Close panels for removed agents
         var layoutChanged = false
         for (id, panel) in buddyPanels where !validIds.contains(id) {
             panel.orderOut(nil)
             panel.close()
             buddyPanels.removeValue(forKey: id)
             lastStatuses.removeValue(forKey: id)
+            pendingDoneTimers[id]?.invalidate()
+            pendingDoneTimers.removeValue(forKey: id)
             layoutChanged = true
         }
         orderedIds.removeAll { !validIds.contains($0) }
 
         var anyNeedsReview = false
+        var alertCount = 0
+        var activeCount = 0
         let activeStates: Set<String> = ["working", "thinking", "delegating"]
 
         for agent in agents {
             let prev = lastStatuses[agent.id]
             lastStatuses[agent.id] = agent.status
 
-            // If agent resumed active work, cancel any pending sub-task completion chime
             if activeStates.contains(agent.status) {
+                activeCount += 1
                 pendingDoneTimers[agent.id]?.invalidate()
                 pendingDoneTimers.removeValue(forKey: agent.id)
             }
 
             if agent.status == "needs_review" {
                 anyNeedsReview = true
+                alertCount += 1
                 pendingDoneTimers[agent.id]?.invalidate()
                 pendingDoneTimers.removeValue(forKey: agent.id)
                 if prev != "needs_review" {
                     playGentleSound(named: "Tink", volume: 0.65)
                 }
+            } else if agent.status == "failed" {
+                alertCount += 1
+                if prev != "failed" && prev != nil {
+                    pendingDoneTimers[agent.id]?.invalidate()
+                    pendingDoneTimers.removeValue(forKey: agent.id)
+                    playGentleSound(named: "Basso", volume: 0.6)
+                }
             } else if agent.status == "done" && prev != nil && activeStates.contains(prev!) {
-                // Debounce 4.5s + 25s cooldown so sub-task steps never chime — only TRUE full completion!
                 pendingDoneTimers[agent.id]?.invalidate()
                 let agentId = agent.id
                 pendingDoneTimers[agentId] = Timer.scheduledTimer(withTimeInterval: 4.5, repeats: false) { [weak self] _ in
@@ -152,10 +266,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
                     self.lastDoneSoundAt[agentId] = now
                     self.playGentleSound(named: "Glass", volume: 0.72)
                 }
-            } else if agent.status == "failed" && prev != "failed" && prev != nil {
-                pendingDoneTimers[agent.id]?.invalidate()
-                pendingDoneTimers.removeValue(forKey: agent.id)
-                playGentleSound(named: "Basso", volume: 0.6)
             }
 
             if buddyPanels[agent.id] == nil {
@@ -177,19 +287,25 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
         }
 
         needsReviewActive = anyNeedsReview
+        updateMenuBarBadge(activeCount: activeCount, alertCount: alertCount)
+        refreshAgentMenuSection(agents)
+
         if layoutChanged {
-            arrangeBuddies()
+            arrangeBuddies(resetCustom: false)
         }
     }
 
-    /// Arranges all buddies in a neat horizontal row along the top edge of the screen
-    func frameForSlot(_ index: Int) -> NSRect {
+    func frameForSlot(_ index: Int, agentId: String? = nil) -> NSRect {
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        if let id = agentId, let custom = customOrigins[id] {
+            let cx = max(screen.minX + 4, min(custom.x, screen.maxX - buddySize.width - 4))
+            let cy = max(screen.minY + 4, min(custom.y, screen.maxY - buddySize.height - 4))
+            return NSRect(x: cx, y: cy, width: buddySize.width, height: buddySize.height)
+        }
         let stepX = buddySize.width + horizontalGap
         let maxPerRow = max(1, Int((screen.width - sideMargin * 2) / stepX))
         let row = index / maxPerRow
         let col = index % maxPerRow
-        // Align along top-right going left so it stays unobtrusive under the menu bar
         let x = screen.maxX - sideMargin - buddySize.width - CGFloat(col) * stepX
         let y = screen.maxY - topMargin - buddySize.height - CGFloat(row) * (buddySize.height + 6)
         return NSRect(
@@ -201,7 +317,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     }
 
     func createBuddyPanel(agentId: String, slotIndex: Int) -> FloatingPanel {
-        let frame = frameForSlot(slotIndex)
+        let frame = frameForSlot(slotIndex, agentId: agentId)
         let panel = FloatingPanel(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -234,16 +350,51 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
         return panel
     }
 
+    func focusApp(for agentId: String) {
+        let lower = agentId.lowercased()
+        var candidates: [String] = []
+        if lower.contains("antigravity") || lower.hasPrefix("sub_") {
+            candidates = ["Antigravity"]
+        } else if lower.contains("opencode") {
+            candidates = ["OpenCode"]
+        } else if lower.contains("gemini_desktop") {
+            candidates = ["Gemini"]
+        } else {
+            candidates = ["iTerm2", "Warp", "Ghostty", "Terminal"]
+        }
+
+        let running = NSWorkspace.shared.runningApplications
+        for target in candidates {
+            if let app = running.first(where: {
+                ($0.localizedName ?? "").localizedCaseInsensitiveContains(target)
+                    && $0.activationPolicy == .regular
+            }) {
+                app.activate()
+                return
+            }
+        }
+    }
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any],
               let action = body["action"] as? String,
               let agentId = body["agentId"] as? String else { return }
 
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, let panel = self.buddyPanels[agentId] else { return }
-            if action == "startDrag", let ev = NSApp.currentEvent {
+            guard let self = self else { return }
+            if action == "startDrag", let panel = self.buddyPanels[agentId], let ev = NSApp.currentEvent {
                 panel.performDrag(with: ev)
+                self.customOrigins[agentId] = panel.frame.origin
+                self.saveCustomOrigins()
+            } else if action == "focusApp" {
+                self.focusApp(for: agentId)
             }
+        }
+    }
+
+    @objc func focusAgentFromMenu(_ sender: NSMenuItem) {
+        if let agentId = sender.representedObject as? String {
+            focusApp(for: agentId)
         }
     }
 
@@ -254,11 +405,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
 
     @objc func toggleActiveOnly() {
         activeOnly.toggle()
+        prefs.set(activeOnly, forKey: kActiveOnly)
+        activeOnlyMenuItem?.title = activeOnly ? "الوضع الحالي: النشطين فقط ✓" : "تبديل: النشطين فقط"
         syncAgents()
     }
 
     @objc func toggleSound() {
         soundEnabled.toggle()
+        prefs.set(soundEnabled, forKey: kSoundEnabled)
         muteMenuItem?.title = soundEnabled ? "كتم الأصوات 🔇" : "تفعيل الأصوات 🔊"
         if soundEnabled {
             playGentleSound(named: "Tink", volume: 0.65)
@@ -268,14 +422,36 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     @objc func testSounds() {
         playGentleSound(named: "Tink", volume: 0.65)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-            self?.playGentleSound(named: "Glass", volume: 0.75)
+            self?.playGentleSound(named: "Glass", volume: 0.72)
         }
     }
 
-    @objc func arrangeBuddies() {
+    @objc func testTelegram() {
+        guard let url = URL(string: "\(baseURL)/api/telegram/test") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = "{}".data(using: .utf8)
+        URLSession.shared.dataTask(with: req) { [weak self] _, resp, _ in
+            if let http = resp as? HTTPURLResponse, http.statusCode == 200 {
+                DispatchQueue.main.async {
+                    self?.playGentleSound(named: "Glass", volume: 0.65)
+                }
+            }
+        }.resume()
+    }
+
+    @objc func resetAndArrangeBuddies() {
+        customOrigins.removeAll()
+        prefs.removeObject(forKey: kCustomOrigins)
+        arrangeBuddies(resetCustom: true)
+    }
+
+    func arrangeBuddies(resetCustom: Bool) {
         for (idx, id) in orderedIds.enumerated() {
+            if !resetCustom && customOrigins[id] != nil { continue }
             guard let panel = buddyPanels[id] else { continue }
-            let target = frameForSlot(idx)
+            let target = frameForSlot(idx, agentId: resetCustom ? nil : id)
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.22
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
