@@ -1,0 +1,9 @@
+name: agent-mesh
+description: Streams live Hermes agent telemetry to Agent Mesh v5.0 floating buddy
+events:
+  - gateway:startup
+  - session:start
+  - session:end
+  - agent:start
+  - agent:step
+  - agent:end

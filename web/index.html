@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Mesh v5.0 — Cyber-Glass AI Command HUD</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="mode-full">
+  <!-- Ambient Background Layers (visible in full mode) -->
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-aurora aurora-1" aria-hidden="true"></div>
+  <div class="bg-aurora aurora-2" aria-hidden="true"></div>
+
+  <!-- Floating Bubble Mode -->
+  <div id="bubble-shell">
+    <div id="bubble-pill" class="bubble-pill" title="انقر للتوسيع — اسحب لتحريك الفقاعة">
+      <div class="bubble-orb-wrap">
+        <svg class="bubble-ring" viewBox="0 0 48 48">
+          <circle class="ring-track" cx="24" cy="24" r="21" />
+          <circle id="bubble-ring-fill" class="ring-fill" cx="24" cy="24" r="21" />
+        </svg>
+        <div id="bubble-orb" class="bubble-orb idle">🫧</div>
+      </div>
+      <div class="bubble-info">
+        <div class="bubble-title-row">
+          <span id="bubble-title" class="bubble-title">Agent Mesh</span>
+          <span id="bubble-eq" class="eq-bars hidden" aria-hidden="true">
+            <i></i><i></i><i></i>
+          </span>
+        </div>
+        <div id="bubble-sub" class="bubble-sub">جاري الاتصال بالشبكة...</div>
+        <div id="bubble-dots" class="bubble-dots"></div>
+      </div>
+      <button class="bubble-exp" type="button" title="توسيع لوحة التحكم">⤢</button>
+    </div>
+  </div>
+
+  <!-- Full Command Center HUD -->
+  <div id="hud-shell">
+    <div class="hud-frame">
+      <header class="hud-header">
+        <div class="brand-group" id="drag-header">
+          <div class="brand-emblem">
+            <span class="emblem-core"></span>
+          </div>
+          <div class="brand-text">
+            <div class="brand-logo">AGENT<span>MESH</span> <em>v5</em></div>
+            <div class="brand-sub">AI Multi-Agent Live Telemetry</div>
+          </div>
+          <span id="conn-pill" class="conn-pill">
+            <span class="conn-dot"></span>
+            <span id="conn-label">ONLINE</span>
+          </span>
+        </div>
+
+        <div class="telemetry-bar" id="telemetry-bar">
+          <div class="stat-chip">
+            <span class="stat-val" id="stat-total">0</span>
+            <span class="stat-lbl">الوكلاء</span>
+          </div>
+          <div class="stat-chip stat-active">
+            <span class="stat-val" id="stat-active">0</span>
+            <span class="stat-lbl">نشط الآن</span>
+          </div>
+          <div class="stat-chip stat-alerts">
+            <span class="stat-val" id="stat-alerts">0</span>
+            <span class="stat-lbl">تنبيهات</span>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <button class="btn btn-primary" id="btn-demo" type="button">
+            <span>▶</span> محاكاة حية
+          </button>
+          <button class="btn btn-emerald" id="btn-add" type="button">
+            <span>＋</span> وكيل جديد
+          </button>
+          <button class="btn" id="btn-reset" type="button" title="إعادة جميع الوكلاء للاستعداد">
+            <span>↺</span> استعداد
+          </button>
+          <button class="btn btn-amber" id="btn-bubble" type="button" title="التصغير للفقاعة الطافية">
+            <span>🫧</span> فقاعة
+          </button>
+        </div>
+      </header>
+
+      <div class="hud-body" id="hud-body">
+        <svg id="beam-layer" aria-hidden="true"></svg>
+        <div id="beam-labels" class="beam-labels" aria-hidden="true"></div>
+
+        <section class="agents-stage">
+          <div class="agents-scroll" id="agents-scroll">
+            <div class="agents-grid" id="agents-grid"></div>
+          </div>
+        </section>
+
+        <aside class="log-panel">
+          <div class="log-hdr">
+            <div class="log-hdr-title">
+              <span class="term-dot"></span>
+              <span>LIVE TELEMETRY LOGS</span>
+            </div>
+            <div class="log-hdr-actions">
+              <span id="log-count" class="log-badge">0</span>
+              <button id="btn-clear-logs" class="icon-btn" type="button" title="مسح السجل">⌫</button>
+            </div>
+          </div>
+          <div class="log-filters" id="log-filters">
+            <button class="filter-pill active" data-filter="all" type="button">الكل</button>
+            <button class="filter-pill" data-filter="transfer" type="button">نقل</button>
+            <button class="filter-pill" data-filter="warning" type="button">تنبيهات</button>
+            <button class="filter-pill" data-filter="error" type="button">أخطاء</button>
+          </div>
+          <div class="log-list" id="log-list"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Agent Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-hdr">
+        <h3>إضافة وكيل ذكاء اصطناعي جديد</h3>
+        <button id="modal-close" class="icon-btn" type="button">✕</button>
+      </div>
+      <form id="add-agent-form" class="modal-form">
+        <div class="form-row">
+          <label for="f-name">اسم الوكيل</label>
+          <input id="f-name" name="name" type="text" placeholder="مثال: محلل البيانات" required />
+        </div>
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="f-id">المعرّف (ID)</label>
+            <input id="f-id" name="id" type="text" placeholder="data_analyst" />
+          </div>
+          <div class="form-row">
+            <label for="f-role">التخصص</label>
+            <input id="f-role" name="role" type="text" placeholder="Data Specialist" />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="f-platform">المنصة</label>
+            <input id="f-platform" name="platform" type="text" value="Antigravity" />
+          </div>
+          <div class="form-row">
+            <label for="f-gender">شكل الأفاتار</label>
+            <select id="f-gender" name="gender">
+              <option value="core">نواة ذكاء اصطناعي (AI Core)</option>
+              <option value="male">شخصية تقنية (ذكر)</option>
+              <option value="female">شخصية تقنية (أنثى)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>لون التمييز</label>
+          <div class="color-swatches" id="color-swatches">
+            <button type="button" class="swatch active" data-color="#38bdf8" style="--sw:#38bdf8"></button>
+            <button type="button" class="swatch" data-color="#10b981" style="--sw:#10b981"></button>
+            <button type="button" class="swatch" data-color="#a855f7" style="--sw:#a855f7"></button>
+            <button type="button" class="swatch" data-color="#f59e0b" style="--sw:#f59e0b"></button>
+            <button type="button" class="swatch" data-color="#ec4899" style="--sw:#ec4899"></button>
+            <button type="button" class="swatch" data-color="#6366f1" style="--sw:#6366f1"></button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="modal-cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary">إضافة للشبكة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/avatars.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

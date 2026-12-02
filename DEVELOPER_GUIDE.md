@@ -1,48 +1,110 @@
-# **دليل تطوير وبرمجة الوكلاء في نظام Agent Mesh**
+# دليل المطور والربط مع البرامج — Agent Mesh v5.0
 
-يوفر هذا الدليل شرحاً تفصيلياً لكيفية إضافة وكلاء جدد للنظام وتكليفهم بمهام محددة باستخدام بنية البرمجة كائنية التوجه (OOP) المعتمدة في المشروع، مع استعراض أهم الخيارات المتاحة للتحكم في سلوكهم ومظهرهم.
+يشرح هذا الدليل كيفية ربط **Agent Mesh v5.0** مع أي أداة برمجة أو وكيل ذكاء اصطناعي (مثل **Claude Code**، **OpenAI Codex CLI**، **Cursor**، **Windsurf**، أو أي سكربت خاص بك) عبر **4 طرق قياسية**.
 
-## **1\. إضافة وكيل جديد (Adding an Agent)**
+---
 
-يتم إضافة الوكلاء في مرحلة التهيئة الأولية للنظام لضمان ثبات الهوية في الذاكرة ومنع حدوث التكرار عند إعادة طلب المهام. يتم ذلك عبر استدعاء الدالة create\_agent من خلال مدير الشبكة mesh.
+## 1. الربط عبر بروتوكول MCP (يعمل مع أغلب البرامج الحديثة)
 
-mesh.create\_agent(name, role, gender, color, agent\_id)
+يدعم Agent Mesh خادم **MCP عبر `stdio`** ([mcp_server.py](mcp_server.py)) يوفّر 6 أدوات جاهزة:
+- `mesh_register_agent`
+- `mesh_set_status`
+- `mesh_transfer_data`
+- `mesh_log`
+- `mesh_get_state`
+- `mesh_remove_agent`
 
-### **الخيارات والمعايير المتاحة:**
+أضف الإعداد التالي إلى ملف MCP الخاص بـ **Claude Code** أو **Cursor** أو **Windsurf** أو **Antigravity** أو **Cline**:
+```json
+{
+  "mcpServers": {
+    "agent-mesh": {
+      "command": "python3",
+      "args": ["/ABSOLUTE/PATH/TO/Agent-Mesh/mcp_server.py"],
+      "env": {
+        "AGENT_MESH_PORT": "5055"
+      }
+    }
+  }
+}
+```
 
-| الخيار | الوصف التقني | أمثلة مقترحة   |
-| ----- | ----- | ----- |
-| **name** | الاسم التعريفي للوكيل الذي يظهر للمستخدم في الواجهة الرسومية. | MAX, المنسق، المحلل |
-| **role** | التخصص الوظيفي للوكيل، ويظهر تحت الاسم بخط أصغر. | System Core, Security Agent |
-| **gender** | تحديد الجنس لاختيار الـ Avatar المناسب (ذكر أو أنثى). | male, female |
-| **color** | كود اللون (Hex Code) الذي سيميز عناصر الوكيل وبطاقته. | \#6366f1 (أزرق), \#10b981 (أخضر) |
-| **agent\_id** | **(هام جداً)** المعرف الفريد الذي يربط الكود بالواجهة الرسومية. | core\_1, data\_processor\_v2 |
+---
 
-## **2\. إسناد الوظائف والمهام (Task Management)**
+## 2. الربط عبر خطافات دورة الحياة (Lifecycle Hooks)
 
-لجعل الوكيل ينفذ وظيفة معينة، نستخدم نظام "مدير السياق" with mesh.task(agent\_id). هذا الأسلوب يضمن إدارة الحالة (State) بشكل آلي.
+### أ) Claude Code (`~/.claude/settings.json`)
+يدعم Claude Code خطافات `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SessionEnd` بصيغة JSON عبر `stdin`/`stdout` مشابهة تماماً لـ [integrations/gemini_cli/hook_bridge.py](integrations/gemini_cli/hook_bridge.py):
+```json
+{
+  "hooks": {
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/claude_hook.py" }] }],
+    "Notification": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/claude_hook.py" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/claude_hook.py" }] }]
+  }
+}
+```
 
-### **كيفية عمل مدير السياق:**
+### ب) OpenAI Codex CLI (`~/.codex/config.toml`)
+يمكنك ربط Codex CLI عبر خيار `notify`:
+```toml
+notify = ["python3", "/ABSOLUTE/PATH/TO/codex_hook.py"]
+```
 
-* **بداية المهمة:** يتم إرسال أمر للواجهة لتحويل حالة الوكيل إلى **Working** (تظهر حركة النبض والرسوم النشطة).  
-* **تنفيذ الكود:** يتم تشغيل أي منطق برمي داخل الكتلة (مثل معالجة نصوص أو جلب بيانات).  
-* **نهاية المهمة:** فور الخروج من الكتلة، يعود الوكيل تلقائياً إلى حالة **Sleeping**.
+### ج) التثبيت التلقائي للبرامج المدمجة
+لتثبيت خطافات **Antigravity** و **Gemini CLI** و **Hermes** عالمياً بضغطة واحدة:
+```bash
+python3 scripts/install_global.py
+```
 
-\# مثال لإسناد مهمة  
-with mesh.task("core\_1"):  
-    print("الوكيل بدأ العمل...")  
-    time.sleep(3)  \# محاكاة لعملية معالجة
+---
 
-## **3\. التفاعل والربط البصري (Interactions)**
+## 3. الربط عبر المراقب المحلي (`src/agent_mesh/watchers.py`)
 
-يمكنك جعل الوكلاء يتفاعلون بصرياً من خلال رسم خطوط نقل بيانات بين معرفاتهم عبر الدالة connect\_visual:
+للتطبيقات التي لا تدعم Hooks (مثل **OpenCode Desktop** و **Gemini Desktop**)، أضف دالة `_poll_<app>()` داخل `LocalAppWatchers` في `src/agent_mesh/watchers.py`:
+1. تحقق من تشغيل التطبيق باستخدام `_is_process_running(...)` واستثنِ عمليات الخلفية مثل `crashpad`.
+2. إن لم يكن التطبيق مفتوحاً، استدعِ `self._remove_if_present("<agent_id>")` لتختفي فقاعته فوراً.
+3. اقرأ الحالة (للقراءة فقط) من سجل التطبيق أو قاعدته المحلية واستدعِ `self._emit_if_changed(...)`.
 
-mesh.connect\_visual(source\_id="core\_1", target\_id="data\_1", log\_msg="نقل البيانات للتحليل")
+---
 
-## **4\. نصائح برمجية هامة**
+## 4. الربط عبر Python SDK أو REST API
 
-1. **تجنب التكرار:** لا تقم بإنشاء الوكلاء داخل دوال المهام المتكررة، بل في الدالة الخاصة بالتهيئة (Initialization).  
-2. **استخدام الألوان:** استخدم ألواناً متباينة لتسهيل التمييز البصري بين تخصصات الوكلاء.  
-3. **السجلات (Logs):** احرص على إرسال رسائل سجل واضحة عبر mesh.log لمتابعة سير العملية في اللوحة الجانبية.
+### عبر Python SDK (`AgentMeshClient`)
+```python
+import sys
+sys.path.insert(0, "src")
+from agent_mesh.client import AgentMeshClient
 
-تم إعداد هذا المستند كدليل فني لنظام Agent Mesh v3.5
+client = AgentMeshClient("http://127.0.0.1:5055")
+
+client.register_agent(
+    agent_id="my_bot",
+    name="مساعدي الذكي",
+    role="Custom Agent",
+    platform="Python SDK",
+    gender="core",      # core | male | female
+    color="#38bdf8",
+)
+
+with client.task("my_bot", "جاري معالجة المهمة..."):
+    client.connect("antigravity", "my_bot", label="حزمة البيانات", duration=5)
+```
+
+### نقاط اتصال REST API
+
+| المسار | الطريقة | الوصف |
+| :--- | :--- | :--- |
+| `/api/health` | `GET` | فحص حالة الخادم والإصدار |
+| `/api/state` | `GET` | جلب لقطة كاملة للوكلاء والاتصالات والسجلات والمقاييس |
+| `/events` | `GET` | تدفق الأحداث اللحظي (Server-Sent Events) |
+| `/pet?agent=<id>` | `GET` | واجهة الكائن اللطيف الطافي الشفاف لوكيل محدد |
+| `/api/agents` | `POST` | تسجيل أو تحديث وكيل |
+| `/api/agents/<id>/status` | `POST` | تحديث الحالة (`sleeping`, `working`, `thinking`, `delegating`, `done`, `needs_review`, `failed`) |
+| `/api/agents/<id>/ack` | `POST` | اعتماد تنبيه `needs_review` وتحويل الحالة إلى `done` |
+| `/api/agents/<id>` | `DELETE` | إزالة وكيل وإخفاء فقاعته فوراً |
+| `/api/connect` | `POST` | رسم شعاع نقل بيانات متحرك بين وكيلين |
+| `/api/log` | `POST` | إضافة سجل جديد |
+| `/api/logs/clear` | `POST` | مسح السجل اللحظي |
+| `/api/demo` | `POST` | تشغيل دورة المحاكاة الحية |
+| `/api/reset` | `POST` | إعادة جميع الوكلاء لحالة الاستعداد |

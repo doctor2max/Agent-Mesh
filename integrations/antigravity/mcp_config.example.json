@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "agent-mesh": {
+      "command": "python3",
+      "args": ["/ABSOLUTE/PATH/TO/Agent-Mesh/mcp_server.py"],
+      "env": {
+        "AGENT_MESH_PORT": "5055"
+      }
+    }
+  }
+}
