@@ -287,11 +287,40 @@ class LocalAppWatchers:
         )
 
     def _poll_antigravity(self) -> None:
-        if "antigravity" not in self.manager.agents:
-            return
-        running = _is_process_running("Antigravity", exclude=("Agent-Mesh",))
+        # Match ONLY the main Antigravity.app binary — ignore lingering background
+        # 'Antigravity Helper' sidecars (device-hub, compose-preview) and crashpad.
+        running = _is_process_running(
+            "Antigravity.app/Contents/MacOS/Antigravity$",
+            exclude=("Antigravity Helper", "crashpad", "sidecar_sdk", "Agent-Mesh"),
+        )
+        with self.manager.lock:
+            ag_ids = [
+                aid
+                for aid, ag in self.manager.agents.items()
+                if aid == "antigravity"
+                or aid.startswith("sub_")
+                or "antigravity" in (ag.platform or "").lower()
+            ]
         if not running:
-            self._remove_if_present("antigravity")
+            for aid in ag_ids:
+                self._remove_if_present(aid)
+            return
+
+        # Auto-retire temporary subagent bubbles once parent Antigravity is idle/done
+        now = time.time()
+        parent = self.manager.agents.get("antigravity")
+        parent_idle = parent is None or parent.status in ("done", "sleeping")
+        for aid in ag_ids:
+            if not aid.startswith("sub_"):
+                continue
+            sub = self.manager.agents.get(aid)
+            if not sub:
+                continue
+            age = now - float(sub.updated_ts or 0)
+            if (sub.status in ("done", "sleeping", "failed") and age > 15.0) or (
+                parent_idle and age > 45.0
+            ):
+                self._remove_if_present(aid)
 
     def _poll_gemini_cli(self) -> None:
         if "gemini_cli" not in self.manager.agents:

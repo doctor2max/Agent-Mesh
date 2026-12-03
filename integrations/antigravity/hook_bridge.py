@@ -152,6 +152,7 @@ def process_hook(payload: Dict[str, Any], client: AgentMeshClient) -> Dict[str, 
     if event == "Stop":
         reason = str(payload.get("terminationReason") or "")
         err = str(payload.get("error") or "")
+        fully_idle = bool(payload.get("fullyIdle", True))
         if reason == "ERROR" or err:
             client.set_status(
                 "antigravity",
@@ -165,6 +166,12 @@ def process_hook(payload: Dict[str, Any], client: AgentMeshClient) -> Dict[str, 
                 message=f"اكتملت المهمة في {project_name}",
                 progress=100,
             )
+        if fully_idle:
+            snap = client.state() or {}
+            for ag in snap.get("agents") or []:
+                aid = str(ag.get("id") or "")
+                if aid.startswith("sub_"):
+                    client.remove_agent(aid)
         return {"decision": "stop"}
 
     return {}
