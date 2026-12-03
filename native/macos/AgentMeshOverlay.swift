@@ -39,6 +39,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     var activeOnly = false
     var soundEnabled = true
     var needsReviewActive = false
+    var offlineStreak = 0
     var port: String = "5055"
 
     let buddySize = NSSize(width: 138, height: 146)
@@ -196,11 +197,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
     func syncAgents() {
         guard let url = URL(string: "\(baseURL)/api/state") else { return }
         URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-            guard let self = self, let data = data,
+            guard let self = self else { return }
+            guard let data = data,
                   let decoded = try? JSONDecoder().decode(StateResponse.self, from: data) else {
+                DispatchQueue.main.async {
+                    self.offlineStreak += 1
+                    if self.offlineStreak >= 3 && !self.buddyPanels.isEmpty {
+                        self.reconcilePanels(agents: [])
+                    }
+                }
                 return
             }
             DispatchQueue.main.async {
+                self.offlineStreak = 0
                 self.reconcilePanels(agents: decoded.agents)
             }
         }.resume()
